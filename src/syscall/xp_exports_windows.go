@@ -2,6 +2,14 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
+// These shims exist for Windows XP, which is 32-bit only. On amd64 every
+// export in the table is present, so the shims would never fire; compiling
+// them anyway lengthens the nosplit chain of SyscallN by a frame, which is
+// enough to push the D3D11 backend's ctxCall over the amd64 nosplit limit.
+// xp_exports_other_windows.go stands in for the three functions that
+// dll_windows.go calls.
+//go:build 386
+
 package syscall
 
 // Windows XP compatibility shims for exports that programs resolve at run
