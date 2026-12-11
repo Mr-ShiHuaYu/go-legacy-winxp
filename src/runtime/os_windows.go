@@ -127,13 +127,10 @@ var (
 	_WerGetFlags,
 	_WerSetFlags stdFunction
 
-	// Use ProcessPrng to generate cryptographically random data, falling back to
-	// RtlGenRandom where ProcessPrng is unavailable. Only one is ever loaded.
-	//
-	// RtlGenRandom is not listed in advapi32.dll under that name. It has to be
-	// found as SystemFunction036.
-	_ProcessPrng  stdFunction
-	_RtlGenRandom stdFunction
+	// Use ProcessPrng to generate cryptographically random data. Where
+	// bcryptprimitives.dll has no ProcessPrng export, RtlGenRandom is
+	// loaded into it instead.
+	_ProcessPrng stdFunction
 
 	// Load ntdll.dll manually during startup, otherwise Mingw
 	// links wrong printf function to cgo executable (see issue

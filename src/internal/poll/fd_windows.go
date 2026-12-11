@@ -23,9 +23,6 @@ var (
 	ioSync  uint64
 )
 
-// BACKPORT(NT_51): CancelIoEx is missing on Windows XP. CancelIo can only
-// cancel I/O issued by the calling thread, so when CancelIoEx is unavailable
-// I/O is submitted and canceled from a thread-locked ioSrv goroutine.
 var hasCancelIoEx = sync.OnceValue(func() bool {
 	return syscall.LoadCancelIoEx() == nil
 })
@@ -234,71 +231,6 @@ var operationPool = sync.Pool{
 	},
 }
 
-// BACKPORT(NT_51): Windows XP has no CancelIoEx. CancelIo can only cancel
-// I/O issued by the calling thread, so when CancelIoEx is unavailable we
-// hand each direction's I/O to a goroutine locked to a single OS thread,
-// which both submits and later cancels the operation with CancelIo.
-type ioSrv struct {
-	req chan ioSrvReq
-}
-
-type ioSrvReq struct {
-	fd     *FD
-	o      *operation
-	submit func(o *operation) (uint32, error) // nil cancels the operation
-	done   chan ioSrvResult
-}
-
-type ioSrvResult struct {
-	qty uint32
-	err error
-}
-
-func (s *ioSrv) processRemoteIO() {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	for r := range s.req {
-		if r.submit != nil {
-			qty, err := r.submit(r.o)
-			r.done <- ioSrvResult{qty: qty, err: err}
-		} else {
-			r.done <- ioSrvResult{err: syscall.CancelIo(r.fd.Sysfd)}
-		}
-	}
-}
-
-var rsrv, wsrv ioSrv
-var onceStartServer sync.Once
-
-func startServer() {
-	rsrv.req = make(chan ioSrvReq)
-	go rsrv.processRemoteIO()
-	wsrv.req = make(chan ioSrvReq)
-	go wsrv.processRemoteIO()
-}
-
-func ioServerFor(mode int) *ioSrv {
-	if mode == 'w' {
-		return &wsrv
-	}
-	return &rsrv
-}
-
-func (s *ioSrv) execIO(fd *FD, o *operation, submit func(o *operation) (uint32, error)) (uint32, error) {
-	onceStartServer.Do(startServer)
-	done := make(chan ioSrvResult, 1)
-	s.req <- ioSrvReq{fd: fd, o: o, submit: submit, done: done}
-	res := <-done
-	return res.qty, res.err
-}
-
-func (s *ioSrv) cancelIO(fd *FD, o *operation) {
-	onceStartServer.Do(startServer)
-	done := make(chan ioSrvResult, 1)
-	s.req <- ioSrvReq{fd: fd, o: o, done: done}
-	<-done
-}
-
 // waitIO waits for the IO operation to complete,
 // handling cancellation if necessary.
 func (fd *FD) waitIO(o *operation) error {
@@ -319,12 +251,9 @@ func (fd *FD) waitIO(o *operation) error {
 		// IO interrupted by "close" or "timeout", cancel our request.
 		// ERROR_NOT_FOUND can be returned when the request succeded
 		// between the time wait returned and CancelIoEx was executed.
-		if !hasCancelIoEx() && fd.associated && !fd.isBlocking {
-			// BACKPORT(NT_51): CancelIo only cancels I/O issued by the
-			// calling thread. Ask the thread that submitted this operation.
-			ioServerFor(int(o.mode)).cancelIO(fd, o)
-		} else if err := syscall.CancelIoEx(fd.Sysfd, &o.o); err != nil && err != syscall.ERROR_NOT_FOUND {
+		if err := syscall.CancelIoEx(fd.Sysfd, &o.o); err != nil && err != syscall.ERROR_NOT_FOUND {
 			if hasCancelIoEx() {
+				// TODO(brainman): maybe do something else, but panic.
 				panic(err)
 			}
 		}
@@ -393,18 +322,14 @@ func (fd *FD) execIO(
 		}
 	}
 	if !hasCancelIoEx() && !fd.associated && !fd.isBlocking {
+		// CancelIo only cancels I/O issued by the calling thread, so
+		// keep the whole operation on one thread where the kernel has
+		// no CancelIoEx.
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 	}
 	// Start IO.
-	var qty uint32
-	if !hasCancelIoEx() && fd.associated && !fd.isBlocking {
-		// BACKPORT(NT_51): submit on the ioSrv thread so that it can
-		// cancel the operation with CancelIo if the wait is interrupted.
-		qty, err = ioServerFor(mode).execIO(fd, o, submit)
-	} else {
-		qty, err = submit(o)
-	}
+	qty, err := submit(o)
 	var waitErr error
 	// Blocking operations shouldn't return ERROR_IO_PENDING.
 	// Continue without waiting if that happens.
@@ -604,10 +529,10 @@ func (fd *FD) Init(net string, pollable bool) error {
 		fd.waitOnSuccess = info.Flags&syscall.FILE_SKIP_COMPLETION_PORT_ON_SUCCESS == 0
 	}
 
-	if fd.kind != kindNet && !canDetachFromIOCP() {
-		// The kernel cannot detach, so keep every handle but a socket
-		// off the port and drive it with events. A socket keeps the
-		// poller, which serves more connections than threads. The
+	if !hasCancelIoEx() || (fd.kind != kindNet && !canDetachFromIOCP()) {
+		// The kernel cannot detach, or has no CancelIoEx to end a wait
+		// the poller cannot see, so keep every handle off the port and
+		// drive it with events. The
 		// modes belong to the file object and are left alone.
 		fd.ownDeadlines = true
 		fd.waitOnSuccess = false
@@ -624,9 +549,6 @@ func (fd *FD) Init(net string, pollable bool) error {
 		}
 		// This kernel cannot take the socket off its port. Leave it
 		// there and drive it with an event.
-		// BACKPORT(NT_51): keep deadlines with explicit events on XP.
-		fd.ownDeadlines = true
-		fd.waitOnSuccess = false
 		return nil
 	}
 	fd.associated = true
@@ -793,6 +715,7 @@ func (fd *FD) waitEventIO(o *operation) error {
 func (fd *FD) cancelEventIO(o *operation, why error) error {
 	if err := syscall.CancelIoEx(fd.Sysfd, &o.o); err != nil && err != syscall.ERROR_NOT_FOUND {
 		if hasCancelIoEx() {
+			// TODO(brainman): maybe do something else, but panic.
 			panic(err)
 		}
 	}

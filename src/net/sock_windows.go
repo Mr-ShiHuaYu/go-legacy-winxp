@@ -11,13 +11,14 @@ import (
 	"syscall"
 )
 
-// kernelLacksNoHandleInherit reports whether ws2_32 lacks the flag, as
-// Windows XP/Server 2003 and Windows 7 before Service Pack 1 do. Elsewhere a
-// refusal comes from a provider and stands.
+// kernelLacksNoHandleInherit reports whether ws2_32 lacks the flag. The flag
+// requires Windows 7 SP1 (6.1.7601); earlier kernels down to Windows XP
+// reject it. Elsewhere a refusal comes from a provider and stands.
 var kernelLacksNoHandleInherit = sync.OnceValue(func() bool {
 	major, minor, build := windows.KernelVersion()
-	// BACKPORT(NT_51): Windows XP/2003 reject WSA_FLAG_NO_HANDLE_INHERIT.
-	return major < 6 || (major == 6 && minor == 1 && build < 7601)
+	hasFlag := major > 6 || (major == 6 && minor > 1) ||
+		(major == 6 && minor == 1 && build >= 7601)
+	return !hasFlag
 })
 
 func maxListenerBacklog() int {
