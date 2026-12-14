@@ -26,7 +26,7 @@ Default branch is `master`.
 ```
 VERSION                      Go version string for this tree
 patches/                     Ordered patch series (win7 0001-0015, 9999, T0001-T0004, plus XP)
-patches/0010-Add-Windows-XP-support.patch  XP delta versus current win7 base
+patches/0099-Add-Windows-XP-support.patch  XP delta versus current win7 base
 src/                         Go source (already patched in-tree)
 scripts/xp-files.list        XP sources preserved across sync
 scripts/fork-files.list      Fork identity paths preserved across sync
@@ -45,10 +45,10 @@ Build artifacts (`bin/`, `pkg/`, generated `z*.go`) are local. Do not commit the
 
 ## Hard rules
 
-1. **Never drop XP patches when updating.** Preserve every change covered by `patches/0010-Add-Windows-XP-support.patch` plus fork identity files listed below.
+1. **Never drop XP patches when updating.** Preserve every change covered by `patches/0099-Add-Windows-XP-support.patch` plus fork identity files listed below.
 2. **Do not replace this tree with stock Go.** Sync from `upstream` win7 tags first.
 3. **Keep fork branding.** `README.md` and `.github/workflows/go-build.yml` stay winxp-named (build the dispatch commit, not win7 `main` / `RELEASE_TOKEN`).
-4. **Regenerate `patches/0010-*.patch` after every successful sync** so the series matches the tree.
+4. **Regenerate `patches/0099-*.patch` after every successful sync** so the series matches the tree.
 5. **Do not invent new markdown docs** unless asked. Update `AGENTS.md` and `skills/` when workflows change.
 6. **No emojis** in repo text. Prefer plain ASCII in scripts and docs.
 
@@ -56,7 +56,7 @@ Build artifacts (`bin/`, `pkg/`, generated `z*.go`) are local. Do not commit the
 
 Authoritative list: `scripts/fork-files.list` (dirs and files preserved by scaffold).
 
-Includes README, AGENTS.md, workflows (`ci`, `go-build`, `xp-test`, `watch-upstream`), `patches/0010`, `scripts/`, `docker/`, `testdata/`, `docs/`, and `skills/`.
+Includes README, AGENTS.md, workflows (`ci`, `go-build`, `xp-test`, `watch-upstream`), `patches/0099`, `scripts/`, `docker/`, `testdata/`, `docs/`, and `skills/`.
 
 ## XP source files (must survive upstream sync)
 
@@ -78,9 +78,19 @@ Authoritative list: `scripts/xp-files.list`. Summary:
 - `src/runtime/netpoll_windows.go`
 - `src/runtime/os_windows.go`
 - `src/runtime/signal_windows.go`
+- `src/runtime/syscall_windows.go` (raw `syscall.syscallnRaw` linkname for the export shim hook)
+- `src/syscall/dll_windows.go` (`getprocaddress` and `syscalln` hooks for the export shims)
+- `src/syscall/xp_exports_windows.go` (XP export shims for Vista+ exports resolved at run time)
 - `src/syscall/zsyscall_windows.go`
 
 Vista+ APIs must stay **dynamically loaded** (not `cgo_import_dynamic` static imports) when missing on XP.
+
+Dependencies also resolve exports at run time through `golang.org/x/sys/windows`, which
+linknames `syscall.getprocaddress`/`syscall.loadlibrary`. `src/syscall/xp_exports_windows.go`
+turns a failed lookup of a known Vista+ export into a working substitute (for example
+`GetTickCount64` on `GetTickCount`) and fakes `ucrtbase.dll`, which XP does not have.
+`GODEBUG=xpapi=1` logs every unresolved export, which is how to audit a new dependency
+on a real XP machine. `testdata/xp-smoke` covers both paths (`export_*` checks).
 
 ## Skills
 
@@ -111,6 +121,8 @@ Bootstrap toolchain (needs a host Go for bootstrap):
 cd src
 ./make.bash
 ```
+
+On Windows use `src/make.bat` instead; `make.bash` refuses to run there.
 
 Use the built toolchain:
 

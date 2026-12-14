@@ -270,6 +270,9 @@ func netshInterfaceIPShowInterface(ipver string, ifaces map[string]bool) error {
 }
 
 func TestInterfacesWithNetsh(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: XP has no powershell") //BACKPORT(NT_51)
+	}
 	checkNetsh(t)
 
 	toString := func(name string, isup bool) string {
@@ -437,6 +440,9 @@ func netshInterfaceIPv6ShowAddress(name string, netshOutput []byte) []string {
 }
 
 func TestInterfaceAddrsWithNetsh(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: XP has no powershell") //BACKPORT(NT_51)
+	}
 	checkNetsh(t)
 
 	outIPV4, err := runCmd("netsh", "interface", "ipv4", "show", "address")
@@ -511,6 +517,9 @@ func checkGetmac(t *testing.T) {
 }
 
 func TestInterfaceHardwareAddrWithGetmac(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: XP has no powershell") //BACKPORT(NT_51)
+	}
 	checkGetmac(t)
 
 	ift, err := Interfaces()

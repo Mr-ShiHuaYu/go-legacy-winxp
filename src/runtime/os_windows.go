@@ -587,6 +587,12 @@ func goenvs() {
 	// for the callback functions these generate.
 	var fn any = ctrlHandler
 	ctrlHandlerPC := compileCallback(*efaceOf(&fn), true)
+	// Clear an inherited Ctrl+C ignore flag first. A process started from a
+	// console application that called SetConsoleCtrlHandler(NULL, TRUE)
+	// inherits the flag, and CTRL_C_EVENT is then never delivered to it, so
+	// ctrlHandler below would not run. This program installs its own
+	// handler, so it should not keep the parent's decision to ignore Ctrl+C.
+	stdcall(_SetConsoleCtrlHandler, 0, 0)
 	stdcall(_SetConsoleCtrlHandler, ctrlHandlerPC, 1)
 
 	monitorSuspendResume()

@@ -628,12 +628,36 @@ func SetFileInformationByHandle(handle syscall.Handle, fileInformationClass uint
 	return
 }
 
+func SetThreadpoolThreadMaximum(pool uintptr, max uint32) {
+	syscall.SyscallN(procSetThreadpoolThreadMaximum.Addr(), uintptr(pool), uintptr(max))
+	return
+}
+
+func SetThreadpoolThreadMinimum(pool uintptr, min uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procSetThreadpoolThreadMinimum.Addr(), uintptr(pool), uintptr(min))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func Sleep(milliseconds uint32) {
+	syscall.SyscallN(procSleep.Addr(), uintptr(milliseconds))
+	return
+}
+
+func SubmitThreadpoolWork(work uintptr) {
+	syscall.SyscallN(procSubmitThreadpoolWork.Addr(), uintptr(work))
+	return
+}
+
 type fileBasicInformation struct {
 	CreationTime   int64
 	LastAccessTime int64
 	LastWriteTime  int64
 	ChangeTime     int64
 	FileAttributes uint32
+	_              uint32 // FILE_BASIC_INFORMATION is 40 bytes on 386 too
 }
 
 func ntSetFileBasicInfo(handle syscall.Handle, buf unsafe.Pointer) error {
@@ -675,29 +699,6 @@ func ntSetFileEndOfFileInfo(handle syscall.Handle, buf unsafe.Pointer) error {
 		return err.(NTStatus).Errno()
 	}
 	return nil
-}
-
-func SetThreadpoolThreadMaximum(pool uintptr, max uint32) {
-	syscall.SyscallN(procSetThreadpoolThreadMaximum.Addr(), uintptr(pool), uintptr(max))
-	return
-}
-
-func SetThreadpoolThreadMinimum(pool uintptr, min uint32) (err error) {
-	r1, _, e1 := syscall.SyscallN(procSetThreadpoolThreadMinimum.Addr(), uintptr(pool), uintptr(min))
-	if r1 == 0 {
-		err = errnoErr(e1)
-	}
-	return
-}
-
-func Sleep(milliseconds uint32) {
-	syscall.SyscallN(procSleep.Addr(), uintptr(milliseconds))
-	return
-}
-
-func SubmitThreadpoolWork(work uintptr) {
-	syscall.SyscallN(procSubmitThreadpoolWork.Addr(), uintptr(work))
-	return
 }
 
 func UnlockFileEx(file syscall.Handle, reserved uint32, bytesLow uint32, bytesHigh uint32, overlapped *syscall.Overlapped) (err error) {

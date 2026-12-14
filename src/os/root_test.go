@@ -2756,6 +2756,9 @@ func (desc testFileDesc) create(t *testing.T, dir, base, token string) (fi os.Fi
 		if runtime.GOOS == "plan9" {
 			t.Skip("symlinks not supported on " + runtime.GOOS)
 		}
+		if testenv.IsWindowsXP() {
+			t.Skip("skipping on Windows XP: CreateSymbolicLinkW is not available") //BACKPORT(NT_51)
+		}
 		linktarget := desc.target.ref.path(dir, "s_"+base)
 		if runtime.GOOS == "wasip1" && filepath.IsAbs(linktarget) {
 			t.Skip("absolute link targets not supported on " + runtime.GOOS)

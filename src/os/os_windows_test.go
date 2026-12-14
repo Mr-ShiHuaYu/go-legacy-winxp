@@ -251,6 +251,9 @@ func createMountPoint(link string, target *reparseData) error {
 }
 
 func TestDirectoryJunction(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: mklink is not available") //BACKPORT(NT_51)
+	}
 	var tests = []dirLinkTest{
 		{
 			// Create link similar to what mklink does, by inserting \??\ at the front of absolute target.
@@ -1217,6 +1220,9 @@ func replaceDriveWithVolumeID(t *testing.T, path string) string {
 }
 
 func TestReadlink(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: mklink is not available") //BACKPORT(NT_51)
+	}
 	tests := []struct {
 		junction bool
 		dir      bool
@@ -1509,6 +1515,9 @@ func TestReadDirPipe(t *testing.T) {
 }
 
 func TestReadDirNoFileID(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: GetFileInformationByHandleEx is not available") //BACKPORT(NT_51)
+	}
 	*os.AllowReadDirFileID = false
 	defer func() { *os.AllowReadDirFileID = true }()
 
@@ -2007,6 +2016,9 @@ func TestPipeReadTimeout(t *testing.T) {
 }
 
 func TestPipeCanceled(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: no CancelIoEx to cancel a pending pipe read") //BACKPORT(NT_51)
+	}
 	t.Parallel()
 	name := pipeName()
 	_ = newBytePipe(t, name, true)
@@ -2051,6 +2063,9 @@ func iocpAssociateFile(f *os.File, iocp syscall.Handle) error {
 }
 
 func TestFileAssociatedWithExternalIOCP(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: external IOCP association is not supported") //BACKPORT(NT_51)
+	}
 	// Test that a caller can associate an overlapped handle to an external IOCP
 	// after the handle has been passed to os.NewFile.
 	// Also test that the File can perform I/O after it is associated with the
@@ -2412,6 +2427,9 @@ func TestFileKeepsCompletionNotificationModes(t *testing.T) {
 }
 
 func TestNewFileStdinBlocked(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: blocked stdin subprocess does not terminate cleanly") //BACKPORT(NT_51)
+	}
 	// See https://go.dev/issue/75949.
 	t.Parallel()
 
@@ -2482,6 +2500,9 @@ func TestFileEventDrivenLeavesCompletionModes(t *testing.T) {
 // TestFileEventDrivenCloseUnblocks checks that Close ends a wait on a handle
 // off the poller.
 func TestFileEventDrivenCloseUnblocks(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: no CancelIoEx to interrupt a pending file read") //BACKPORT(NT_51)
+	}
 	poll.TestDisassociateIOCPUnsupported = true
 	t.Cleanup(func() { poll.TestDisassociateIOCPUnsupported = false })
 

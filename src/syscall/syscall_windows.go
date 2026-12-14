@@ -989,6 +989,11 @@ func ComputerName() (name string, err error) {
 }
 
 func Ftruncate(fd Handle, length int64) (err error) {
+	curoffset, e := Seek(fd, 0, 1)
+	if e != nil {
+		return e
+	}
+	defer Seek(fd, curoffset, 0)
 	type _FILE_END_OF_FILE_INFO struct {
 		EndOfFile int64
 	}

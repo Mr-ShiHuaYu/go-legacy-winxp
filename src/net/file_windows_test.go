@@ -6,6 +6,7 @@ package net
 
 import (
 	"internal/poll"
+	"internal/testenv"
 	"testing"
 	"time"
 )
@@ -13,6 +14,9 @@ import (
 // TestFileNoDisassociateIOCPClose checks that Close ends a Read on a
 // connection the poller could not adopt.
 func TestFileNoDisassociateIOCPClose(t *testing.T) {
+	if testenv.IsWindowsXP() {
+		t.Skip("skipping on Windows XP: no CancelIoEx to interrupt a pending read") //BACKPORT(NT_51)
+	}
 	poll.TestDisassociateIOCPUnsupported = true
 	t.Cleanup(func() { poll.TestDisassociateIOCPUnsupported = false })
 
