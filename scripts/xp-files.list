@@ -40,3 +40,4 @@ src/os/os_windows_test.go
 src/os/pipe_test.go
 src/os/root_test.go
 src/os/timeout_test.go
+src/syscall/xp_exports_other_windows.go
