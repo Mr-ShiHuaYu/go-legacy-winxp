@@ -162,13 +162,21 @@ sync_win7() {
     echo "rsync win7 tree into $ROOT"
     rsync -a --delete \
       --exclude='.git' \
-      --exclude='bin' \
-      --exclude='pkg' \
+      --exclude='/bin/' \
+      --exclude='/pkg/' \
+      --exclude='/src/cmd/cgo/zdefaultcc.go' \
+      --exclude='/src/cmd/dist/dist' \
+      --exclude='/src/cmd/go/internal/cfg/zdefaultcc.go' \
+      --exclude='/src/cmd/internal/objabi/zbootstrap.go' \
+      --exclude='/src/go/build/zcgo.go' \
+      --exclude='/src/internal/buildcfg/zbootstrap.go' \
+      --exclude='/src/internal/runtime/sys/zversion.go' \
+      --exclude='/src/time/tzdata/zzipdata.go' \
       --exclude='AGENTS.md' \
       --exclude='skills' \
       --exclude='scripts' \
       --exclude='docker' \
-      --exclude='testdata' \
+      --exclude='/testdata/' \
       "$src/" "$ROOT/"
     return
   fi
@@ -177,7 +185,24 @@ sync_win7() {
   # prune tracked files it no longer contains. Untracked build output (bin/,
   # pkg/, copy2xp/) is deliberately untouched.
   echo "rsync not found; overlaying win7 tree with tar"
-  tar -C "$src" --exclude=.git -cf - . | tar -C "$ROOT" -xf -
+  tar -C "$src" \
+    --exclude=./.git \
+    --exclude=./bin \
+    --exclude=./pkg \
+    --exclude=./testdata \
+    --exclude=./AGENTS.md \
+    --exclude=./skills \
+    --exclude=./scripts \
+    --exclude=./docker \
+    --exclude=./src/cmd/cgo/zdefaultcc.go \
+    --exclude=./src/cmd/dist/dist \
+    --exclude=./src/cmd/go/internal/cfg/zdefaultcc.go \
+    --exclude=./src/cmd/internal/objabi/zbootstrap.go \
+    --exclude=./src/go/build/zcgo.go \
+    --exclude=./src/internal/buildcfg/zbootstrap.go \
+    --exclude=./src/internal/runtime/sys/zversion.go \
+    --exclude=./src/time/tzdata/zzipdata.go \
+    -cf - . | tar -C "$ROOT" -xf -
 
   echo "pruning tracked files removed by win7"
   local work
