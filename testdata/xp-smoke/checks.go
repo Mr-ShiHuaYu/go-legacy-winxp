@@ -106,6 +106,8 @@ func runAllChecks(passed *int) {
 	runCheck("os_executable", checkExecutable, passed)
 	runCheck("os_chdir", checkChdir, passed)
 	runCheck("os_truncate", func() error { return checkTruncate(dir) }, passed)
+	runCheck("os_chtimes", func() error { return checkChtimes(dir) }, passed)
+	runCheck("os_root_chmod", func() error { return checkRootChmod(dir) }, passed)
 
 	section("stdlib")
 	runCheck("crypto_sha256", checkSHA256, passed)
@@ -533,6 +535,16 @@ func checkNetInterfaces() error {
 	}
 	if len(ifaces) == 0 {
 		return fmt.Errorf("no interfaces")
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return err
+	}
+	for _, addr := range addrs {
+		ipnet, ok := addr.(*net.IPNet)
+		if ok && len(ipnet.Mask) == 0 {
+			return fmt.Errorf("interface address %s has no mask", addr)
+		}
 	}
 	return nil
 }

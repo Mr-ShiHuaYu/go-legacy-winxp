@@ -431,6 +431,9 @@ func ErrorLoadingGetTempPath2() error {
 
 //sys	ProcessPrng(buf []byte) (err error) = bcryptprimitives.ProcessPrng
 
+// RtlGenRandom is the generator used before ProcessPrng existed. It is not
+// listed in advapi32.dll under that name and has to be requested as
+// SystemFunction036.
 //sys	RtlGenRandom(buf []byte) (err error) = advapi32.SystemFunction036
 
 func ErrorLoadingProcessPrng() error {

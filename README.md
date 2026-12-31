@@ -8,7 +8,7 @@ LLMs are used to maintain and verify this repository: Cursor (Grok 4.6 / Grok 4.
 
 ## Verified on Windows XP
 
-Windows XP SP3 running `reticulum-go --version` and `testdata/xp-hello`, plus the 32-check smoke, all built with this toolchain for `windows/386` (PE 5.1):
+Windows XP SP3 running `reticulum-go --version` and `testdata/xp-hello`, plus the smoke suite, all built with this toolchain for `windows/386` (PE 5.1):
 
 ![Windows XP running reticulum-go and a Go test program](docs/xp-guest-reticulum-go.png)
 
@@ -41,7 +41,10 @@ Current release includes all [go-legacy-win7](https://github.com/thongtech/go-le
 - Fall back to `GetQueuedCompletionStatus` in the runtime netpoller when `GetQueuedCompletionStatusEx` is unavailable
 - Fall back to `SetErrorMode` when `GetErrorMode` is unavailable
 - Fall back to `CancelIo` and no-op proc-thread attribute helpers when those APIs are unavailable
+- Cancel pending overlapped socket operations when closing sockets on XP
 - Fall back to `NtSetInformationFile` when `SetFileInformationByHandle` and `GetFinalPathNameByHandle` are unavailable
+- Redirect missing dynamic kernel32 and CRT exports on 386 XP to the closest XP export. `GODEBUG=xpapi=1` prints unresolved dynamic lookups
+- Keep `os/exec` parent pipe ends out of XP child processes, where `CreateProcess` cannot restrict inherited handles
 - Includes all improvements and bug fixes from the corresponding upstream Go release
 
 Inherited from go-legacy-win7 1.27.5:

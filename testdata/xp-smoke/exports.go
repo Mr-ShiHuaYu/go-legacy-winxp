@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 	"unsafe"
@@ -20,6 +21,9 @@ import (
 // Windows XP has no such export: the toolchain hands out a shim that wraps
 // GetTickCount, so this check only passes there when the shim works.
 func checkLazyGetTickCount64() error {
+	if runtime.GOARCH != "386" {
+		return nil
+	}
 	dll, err := syscall.LoadDLL("kernel32.dll")
 	if err != nil {
 		return err
@@ -47,6 +51,9 @@ func checkLazyGetTickCount64() error {
 // redirects the export to msvcrt, so this check only passes there when the
 // redirect works.
 func checkUCRTExport(dir string) error {
+	if runtime.GOARCH != "386" {
+		return nil
+	}
 	path := filepath.Join(dir, "xp-smoke-ucrt")
 	if err := os.RemoveAll(path); err != nil {
 		return err

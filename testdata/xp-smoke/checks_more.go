@@ -240,6 +240,72 @@ func checkTruncate(dir string) error {
 	if string(data) != "abc" {
 		return fmt.Errorf("truncated=%q", data)
 	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Seek(2, io.SeekStart); err != nil {
+		return err
+	}
+	if err := f.Truncate(2); err != nil {
+		return err
+	}
+	off, err := f.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	if off != 2 {
+		return fmt.Errorf("offset after truncate=%d", off)
+	}
+	return nil
+}
+
+func checkChtimes(dir string) error {
+	path := filepath.Join(dir, "go-legacy-winxp-chtimes.bin")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		return err
+	}
+	defer os.Remove(path)
+	want := time.Date(2020, 5, 6, 7, 8, 9, 0, time.UTC)
+	if err := os.Chtimes(path, want, want); err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	diff := info.ModTime().Sub(want)
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > 2*time.Second {
+		return fmt.Errorf("mtime=%s want %s", info.ModTime(), want)
+	}
+	return nil
+}
+
+func checkRootChmod(dir string) error {
+	path := filepath.Join(dir, "go-legacy-winxp-root-chmod.bin")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		return err
+	}
+	defer os.Remove(path)
+	if err := os.Chmod(path, 0o666); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	name := filepath.Base(path)
+	if err := root.Chmod(name, 0o444); err != nil {
+		return err
+	}
+	if err := root.Chmod(name, 0o666); err != nil {
+		return err
+	}
 	return nil
 }
 

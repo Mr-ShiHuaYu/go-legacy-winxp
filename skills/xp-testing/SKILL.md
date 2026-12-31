@@ -17,7 +17,7 @@ description: >-
    - Fails if Vista+ APIs appear as static imports
 
 2. **Live guest (optional)** `./scripts/test-xp-docker.sh`
-   - Requires Docker. Uses KVM when it is safe, otherwise TCG (`XP_KVM=N`)
+   - Requires Docker or Podman. Uses KVM when it is available and safe, otherwise TCG (`XP_KVM=N`)
    - Runs `dockurr/windows` with `VERSION=xp`
    - Guest runs `docker/xp/oem/install.bat` (first install) or `docker/xp/shared/run.bat` (retest)
    - Host waits for `docker/xp/shared/result.txt` containing only `PASS` or `FAIL`
@@ -31,10 +31,10 @@ Wine is **not** an XP oracle.
 cd src && ./make.bash && cd ..
 ./bin/go version
 
-# Live test only
-docker info
-ls -l /dev/kvm
-# Nested hosts often need TCG: XP_KVM=N ./scripts/test-xp-docker.sh
+# Live test only: use docker or podman
+docker info  # or: podman info
+# /dev/kvm is optional. Nested hosts often need TCG:
+XP_KVM=N ./scripts/test-xp-docker.sh
 ```
 
 ## Commands
@@ -64,6 +64,7 @@ The XP SP3 ISO is fetched from Internet Archive by `scripts/fetch-xp-iso.sh` and
 
 - Ignore intermediate markers such as `starting` in `result.txt`
 - Success only when the file content is `PASS`, `smoke.out` contains `go-legacy-winxp smoke ok`, `smoke: all checks passed`, `goarch=386`, `init_rfc3339=` (issue 10 `time.Zone` path), and `check time_json: ok`
+- Export shim regressions must also keep `check export_lazy_gettickcount64: ok` and `check export_ucrt_wmkdir: ok` in the 386 guest output
 - `smoke.exit` must be `0` on PASS
 - Guest also writes `smoke.log` (status + exit + output). Host writes `smoke-report.txt` after the run
 - Failure when content is `FAIL`, output validation fails, or on timeout
@@ -94,11 +95,11 @@ These must not appear in the PE import table of XP smoke binaries (dynamic `GetP
 
 ## Run-time export shims
 
-`src/syscall/xp_exports_windows.go` covers Vista+ exports that dependencies resolve at run time through `GetProcAddress` (`golang.org/x/sys/windows`, `modernc.org/libc`, the cgo-free SQLite drivers). The shim only triggers when the real lookup fails, so Windows 7+ behaviour is unchanged.
+`src/syscall/xp_exports_windows.go` covers Vista+ exports that dependencies resolve at run time through `GetProcAddress` (`golang.org/x/sys/windows`, `modernc.org/libc`, the cgo-free SQLite drivers). The shim is compiled for 386 only and only fires on pre-Vista systems, resolving fallback targets lazily outside the nosplit syscall path; runtime-internal syscalls use the raw entry point.
 
-- Audit a dependency on a real XP guest with `set GODEBUG=xpapi=1`; every unresolved export is printed as `xpapi: unresolved export <dll>!<proc>`
+- Audit a dependency on a real XP guest with `set GODEBUG=xpapi=1`; every unresolved lookup is printed as `xpapi: unresolved export <dll>!<proc>`
 - Add the export to `xpShimTable` in `src/syscall/xp_exports_windows.go` instead of forking the dependency
-- Exports with no layout-compatible XP replacement must stay unmapped and get reported by the diagnostic; do not fake success for struct-returning APIs such as `_stat64i32`
+- Only exports with a layout-compatible msvcrt replacement may be mapped from `ucrtbase.dll`; exports with no such replacement stay unresolved and are reported by the diagnostic (do not fake success for struct-returning APIs such as `_stat64i32`)
 - `testdata/xp-smoke` runs `export_lazy_gettickcount64` and `export_ucrt_wmkdir` first so the harness fails fast when this path breaks
 
 ## After changing XP runtime / link code

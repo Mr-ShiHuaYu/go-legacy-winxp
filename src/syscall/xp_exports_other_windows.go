@@ -2,14 +2,15 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Windows XP is 32-bit only, so the export shims in xp_exports_windows.go
-// are compiled for 386 alone. Nothing outside Windows XP needs them: every
-// export in their table is present on the Windows versions amd64 supports.
+// The export shims in xp_exports_windows.go are compiled for 386 alone
+// because adding a frame to SyscallN breaks the amd64 nosplit budget.
 // These stand-ins keep dll_windows.go, which is shared, free of build tags.
 
 //go:build !386
 
 package syscall
+
+func xpIsFakeModule(handle uintptr) bool { return false }
 
 // xpExportFallback returns the shim address for an export this version of
 // Windows lacks. There is no such export here.

@@ -14,7 +14,7 @@ import (
 // BACKPORT(NT_51): Windows XP's GetAdaptersAddresses does not fill in
 // OnLinkPrefixLength. Derive prefix lengths from the adapter's prefix table.
 var supportsVistaIP = func() bool {
-	major, _, _ := windows.Version()
+	major, _, _ := windows.KernelVersion()
 	return major >= 6
 }()
 

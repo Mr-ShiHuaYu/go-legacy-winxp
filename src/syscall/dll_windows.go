@@ -144,7 +144,13 @@ func loadsystemlibrary(filename *uint16) (uintptr, Errno) {
 
 //go:linkname getprocaddress
 func getprocaddress(handle uintptr, procname *uint8) (uintptr, Errno) {
-	proc, _, err := SyscallN(uintptr(__GetProcAddress), handle, uintptr(unsafe.Pointer(procname)))
+	var proc uintptr
+	var err Errno
+	if xpIsFakeModule(handle) {
+		err = ERROR_MOD_NOT_FOUND
+	} else {
+		proc, _, err = SyscallN(uintptr(__GetProcAddress), handle, uintptr(unsafe.Pointer(procname)))
+	}
 	if proc != 0 {
 		return proc, 0
 	}

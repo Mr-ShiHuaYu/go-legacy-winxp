@@ -2,9 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// These shims exist for Windows XP, which is 32-bit only. On amd64 every
-// export in the table is present, so the shims would never fire; compiling
-// them anyway lengthens the nosplit chain of SyscallN by a frame, which is
+// These shims exist for Windows XP and Server 2003 on 386. Compiling them
+// for amd64 lengthens the nosplit chain of SyscallN by a frame, which is
 // enough to push the D3D11 backend's ctxCall over the amd64 nosplit limit.
 // xp_exports_other_windows.go stands in for the three functions that
 // dll_windows.go calls.
@@ -27,9 +26,8 @@ package syscall
 // The table below closes that gap. getprocaddress consults it when the real
 // GetProcAddress fails and hands out a reserved "shim address" instead. A
 // call to a shim address is intercepted by syscalln and redirected to another
-// export of the same system library. On Windows 7 and later the real lookup
-// always succeeds, so the shim path is never taken and behaviour is
-// unchanged.
+// export of the same system library. The table is only active on Windows
+// versions before Vista.
 //
 // The entries were verified on a Windows XP SP3 machine by resolving every
 // dynamically loaded export used by modernc.org/libc v1.80.1: 159 exports
@@ -53,7 +51,7 @@ package syscall
 // and how to audit a new dependency on a real XP machine.
 
 import (
-	"strings"
+	"internal/stringslite"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -69,7 +67,14 @@ var (
 	xpGODEBUGOnce sync.Once
 	xpGODEBUGOn   bool
 	xpGODEBUGBusy int32
+	xpLegacyOS    atomic.Bool
 )
+
+func init() {
+	var major, minor, build uint32
+	rtlGetNtVersionNumbers(&major, &minor, &build)
+	xpLegacyOS.Store(major < 6)
+}
 
 // xpAPIDebugOn reports whether GODEBUG=xpapi=1 is set. The busy flag keeps a
 // lookup that fails while reading the environment from recursing into itself.
@@ -80,10 +85,15 @@ func xpAPIDebugOn() bool {
 	atomic.StoreInt32(&xpGODEBUGBusy, 1)
 	xpGODEBUGOnce.Do(func() {
 		v, _ := Getenv("GODEBUG")
-		for _, field := range strings.Split(v, ",") {
-			if k, val, ok := strings.Cut(field, "="); ok && k == xpAPIDebugName {
+		for len(v) != 0 {
+			field, rest, more := stringslite.Cut(v, ",")
+			if k, val, ok := stringslite.Cut(field, "="); ok && k == xpAPIDebugName {
 				xpGODEBUGOn = val != "" && val != "0"
 			}
+			if !more {
+				break
+			}
+			v = rest
 		}
 	})
 	atomic.StoreInt32(&xpGODEBUGBusy, 0)
@@ -183,7 +193,10 @@ func xpLoadLibrary(name string) uintptr {
 	if err != nil {
 		return 0
 	}
-	h, _, _ := SyscallN(uintptr(__LoadLibraryExW), uintptr(unsafe.Pointer(p)), 0, 0)
+	h, errno := loadsystemlibrary(p)
+	if h == 0 && errno == _ERROR_INVALID_PARAMETER {
+		h, _ = loadSystemDLLByPath(name)
+	}
 	return h
 }
 
@@ -209,6 +222,9 @@ func xpResolveProc(dll, proc string) uintptr {
 // xpExportFallback returns the shim address for an export that this version of
 // Windows does not provide, or 0 if there is no substitute.
 func xpExportFallback(handle uintptr, procname *uint8) uintptr {
+	if !xpLegacyOS.Load() || xpOrdinal(procname) {
+		return 0
+	}
 	xpResolve()
 	dll := xpDLLName(handle)
 	if dll == "" {
@@ -224,6 +240,10 @@ func xpExportFallback(handle uintptr, procname *uint8) uintptr {
 	return 0
 }
 
+func xpIsFakeModule(handle uintptr) bool {
+	return handle == xpFakeModule
+}
+
 func xpDLLName(handle uintptr) string {
 	if handle == xpFakeModule {
 		return "ucrtbase.dll"
@@ -234,6 +254,10 @@ func xpDLLName(handle uintptr) string {
 		}
 	}
 	return ""
+}
+
+func xpOrdinal(p *uint8) bool {
+	return uintptr(unsafe.Pointer(p)) < 1<<16
 }
 
 func xpCString(p *uint8) string {
@@ -269,6 +293,10 @@ func xpLogMiss(handle uintptr, procname *uint8) {
 	if dll == "" {
 		dll = "unknown module"
 	}
+	if xpOrdinal(procname) {
+		println("xpapi: unresolved export " + dll + "!ordinal")
+		return
+	}
 	println("xpapi: unresolved export " + dll + "!" + xpCString(procname))
 }
 
@@ -295,7 +323,7 @@ func xpShimCall(fn, n uintptr, args []uintptr) (r1, r2 uintptr, err Errno, ok bo
 	// provided can still be resolved by getprocaddress.
 	if fn == uintptr(__LoadLibraryExW) {
 		r1, r2, err = syscallnRaw(fn, n, args...)
-		if r1 == 0 && n >= 1 {
+		if r1 == 0 && (err == ERROR_FILE_NOT_FOUND || err == ERROR_MOD_NOT_FOUND) && n >= 1 {
 			if h := xpAbsentDLL((*uint16)(unsafe.Pointer(args[0]))); h != 0 {
 				return h, 0, 0, true
 			}
@@ -312,7 +340,7 @@ func xpShimCall(fn, n uintptr, args []uintptr) (r1, r2 uintptr, err Errno, ok bo
 //go:nosplit
 func xpAbsentDLL(p *uint16) uintptr {
 	const want = "ucrtbase.dll"
-	if p == nil {
+	if p == nil || !xpLegacyOS.Load() {
 		return 0
 	}
 	var start, i uintptr
